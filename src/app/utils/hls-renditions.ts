@@ -23,6 +23,40 @@ function renditionEvent(type: string, rendition?: HlsRendition): Event {
   return Object.assign(new Event(type), rendition ? { rendition } : {});
 }
 
+// Snap a level's real pixel size to the nearest standard tier so the quality
+// menu reads "2160p / 1080p / 720p..." and not the raw encoded height. Scope /
+// 'Scope (2.40:1)' masters are stored at odd heights (e.g. 3840x1896), which the
+// menu would otherwise show verbatim as "1896p". We classify by width (stable
+// across aspect ratios) and fall back to height. Returns the tier's canonical
+// width/height; undefined stays undefined (menu shows no size for that level).
+const QUALITY_TIERS: ReadonlyArray<{ w: number; h: number }> = [
+  { w: 3840, h: 2160 },
+  { w: 2560, h: 1440 },
+  { w: 1920, h: 1080 },
+  { w: 1280, h: 720 },
+  { w: 854, h: 480 },
+  { w: 640, h: 360 },
+  { w: 426, h: 240 },
+];
+function snapTier(width: number | undefined, height: number | undefined): { width: number | undefined; height: number | undefined } {
+  const w = width || 0;
+  const h = height || 0;
+  if (!w && !h) return { width, height };
+  // Prefer width when we have it (unaffected by letterboxing); else use height.
+  const metric = w ? 'w' : 'h';
+  const value = w || h;
+  let best = QUALITY_TIERS[0];
+  let bestDist = Infinity;
+  for (const t of QUALITY_TIERS) {
+    const d = Math.abs(t[metric] - value);
+    if (d < bestDist) {
+      bestDist = d;
+      best = t;
+    }
+  }
+  return { width: best.w, height: best.h };
+}
+
 export class HlsRenditionList extends EventTarget {
   [index: number]: HlsRendition;
   private items: HlsRendition[] = [];
@@ -60,16 +94,19 @@ export class HlsRenditionList extends EventTarget {
   // Rebuild from hls.levels (MANIFEST_PARSED / LEVELS_UPDATED).
   sync(): void {
     for (let i = 0; i < this.items.length; i++) delete this[i];
-    this.items = this.hls.levels.map((l, i) => ({
+    this.items = this.hls.levels.map((l, i) => {
+      const tier = snapTier(l.width || undefined, l.height || undefined);
+      return {
       id: String(i),
-      width: l.width || undefined,
-      height: l.height || undefined,
+      width: tier.width,
+      height: tier.height,
       bitrate: l.bitrate || undefined,
       frameRate: l.frameRate || undefined,
       codec: l.videoCodec || undefined,
       selected: !this.hls.autoLevelEnabled && i === this.hls.manualLevel,
       active: i === this.hls.currentLevel,
-    }));
+      };
+    });
     this.items.forEach((r, i) => (this[i] = r));
     for (const r of this.items) this.dispatchEvent(renditionEvent('addrendition', r));
   }

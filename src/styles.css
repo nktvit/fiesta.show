@@ -7,6 +7,15 @@ html, body { height: 100%; }
 body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; background-color: #f9fafb; }
 @media (prefers-color-scheme: dark) { body { background-color: #111827; } }
 
+/* 4K-launch announcement bar (components/announcement-bar). It is a global
+   `position: fixed` banner pinned above the navigation; the per-page navbars are
+   themselves `fixed top-0`, so rather than editing every page we reserve the
+   bar's height here while it is showing: pad the body down by its height, and
+   push the fixed navbars below it. The component toggles `has-announcement`. */
+:root { --ann-h: 2.5rem; }
+body.has-announcement { padding-top: var(--ann-h); }
+body.has-announcement app-navbar { top: var(--ann-h) !important; }
+
 body.hide-bmc-widget #bmc-wbtn,
 body.hide-bmc-widget .bmc-btn-container,
 body.hide-bmc-widget [class*="bmc"],

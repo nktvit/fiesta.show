@@ -19,11 +19,13 @@ import { MusicAddToPlaylistDialogComponent } from './components/music-add-to-pla
 import { MusicImportDialogComponent } from './components/music-import-dialog/music-import-dialog.component';
 import { MusicSelectionBarComponent } from './components/music-selection-bar/music-selection-bar.component';
 import { MusicDownloadsTrayComponent } from './components/music-downloads-tray/music-downloads-tray.component';
+import { AnnouncementBarComponent } from './components/announcement-bar/announcement-bar.component';
 
 @Component({
   selector: 'app-root',
   imports: [
     RouterOutlet, FooterComponent, BottomNavComponent, MusicPlayerBarComponent, MusicToastHostComponent,
+    AnnouncementBarComponent,
     // Only referenced inside @defer blocks, so each lands in its own lazy chunk.
     MusicQueuePanelComponent, MusicLyricsPanelComponent, MusicNowPlayingComponent, MusicCommandPaletteComponent,
     MusicShortcutsHelpComponent, MusicTrackInfoComponent, MusicContextMenuComponent, MusicAddToPlaylistDialogComponent,
