@@ -7,7 +7,7 @@
     "cf:dev": "wrangler dev",
     "cf:build": "npm run build",
     "cf:deploy": "wrangler deploy --env=\"\"",
-    "build": "npm install --prefix tv && npm run build --prefix tv && ng build",
+    "build": "npm install --include=dev --prefix tv && npm run build --prefix tv && ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "eval:moderation": "node --env-file=.env.local scripts/moderation-evals.mjs",
