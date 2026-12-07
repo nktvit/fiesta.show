@@ -226,6 +226,30 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   // the Video.js skin's arrow hotkeys, which skip defaultPrevented events — so
   // a press seeks once, not twice.
   onDocumentKeydown = (event: KeyboardEvent) => {
+    // Space = play/pause, predictably. Pressed while a control button has focus
+    // (e.g. the gear), the browser would "click" that button — so hovering the
+    // gear and tapping Space opened the Settings menu instead of pausing. We only
+    // act when focus is INSIDE the player (so Space still scrolls the page
+    // elsewhere), take it in the capture phase before the button's own
+    // activation, and bow out when focus is on an open menu's items so Space
+    // still toggles a menu checkbox there. composedPath() sees through the skin's
+    // shadow DOM (event.target is retargeted to <video-skin> at document level).
+    if (event.key === ' ' || event.code === 'Space') {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      if (!this.started() || !this.masterUrl()) return;
+      const video = this.videoEl()?.nativeElement;
+      if (!video) return;
+      const path = event.composedPath();
+      const inPlayer = path.some((n) => n instanceof HTMLElement && n.localName === 'video-skin');
+      if (!inPlayer) return; // leave Space to scroll the page when focus is elsewhere
+      if (path.some((n) => n instanceof HTMLElement && (this.isEditable(n) || n.localName === 'media-menu-items' || n.localName === 'media-menu-content' || n.getAttribute?.('role') === 'menu'))) {
+        return; // typing, or navigating an open menu — don't hijack Space
+      }
+      event.preventDefault();
+      if (video.paused) void video.play().catch(() => {});
+      else video.pause();
+      return;
+    }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     if (event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
     if (!this.started() || !this.masterUrl()) return;
