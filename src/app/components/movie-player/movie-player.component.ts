@@ -54,6 +54,18 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   // Paused when the viewer switched UI: the re-attached stream must not start playing.
   private holdPaused = false;
 
+  // Server-requested max quality. 'auto' lets the relay pick its default (up to
+  // 1080p); '4k' asks for 2160p where the source has it, falling back to the best
+  // lower rendition otherwise. Only the single-rendition backup sources (e.g.
+  // vidy.st) honor this; adaptive vidsrc ignores it and hls.js drives its own
+  // quality menu. The viewer's pick persists.
+  readonly maxQuality = signal<'auto' | '4k'>(MoviePlayerComponent.readMaxQuality());
+  private static readonly MAX_QUALITY_KEY = 'fiesta:max-quality';
+  // What the relay reported it actually delivered for the current load (e.g.
+  // '2160p', '1080p'), so the switch can show the true quality when a title has
+  // no 4K and we fell back. null when the relay didn't report one.
+  readonly deliveredQuality = signal<string | null>(null);
+
   readonly loading = signal(false);
   readonly errorMsg = signal<string | null>(null);
   readonly masterUrl = signal<string | null>(null);
@@ -354,6 +366,46 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
     if (mode !== this.playerUi()) this.togglePlayerUi();
   }
 
+  private static readMaxQuality(): 'auto' | '4k' {
+    try {
+      return window.localStorage.getItem(MoviePlayerComponent.MAX_QUALITY_KEY) === '4k' ? '4k' : 'auto';
+    } catch {
+      return 'auto';
+    }
+  }
+
+  /**
+   * The HD/4K switch under the video. Re-resolves the stream at the new quality,
+   * keeping the current frame and position (same mid-watch reload path as a
+   * server escalation).
+   */
+  setMaxQuality(mode: 'auto' | '4k') {
+    if (mode === this.maxQuality()) return;
+    const video = this.videoEl()?.nativeElement;
+    if (video && Number.isFinite(video.currentTime) && video.currentTime > 0) {
+      this.pendingResumeTime = video.currentTime;
+      this.saveProgress(video);
+      this.holdPaused = video.paused;
+    }
+    this.maxQuality.set(mode);
+    try {
+      window.localStorage.setItem(MoviePlayerComponent.MAX_QUALITY_KEY, mode);
+    } catch {}
+    this.attachedUrl = null; // force a re-attach even if the master URL repeats
+    void this.loadStream(undefined, this.started());
+  }
+
+  onMaxQualityKeydown(event: KeyboardEvent) {
+    const order: ('auto' | '4k')[] = ['auto', '4k'];
+    let next: number;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = 0;
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = 1;
+    else return;
+    event.preventDefault();
+    this.setMaxQuality(order[next]);
+    (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
+  }
+
   onPlayerUiKeydown(event: KeyboardEvent) {
     const order: ('custom' | 'native')[] = ['custom', 'native'];
     let next: number;
@@ -459,6 +511,9 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
         params.set('e', String(e));
       }
       if (srv) params.set('srv', String(srv));
+      // Ask the relay for 2160p; it serves it where the source has it and falls
+      // back to the best lower rendition otherwise (reported back as `quality`).
+      if (this.maxQuality() === '4k') params.set('q', '2160p');
 
       const res = await fetch(`/api/stream?${params.toString()}`);
       const data = await res.json().catch(() => ({}));
@@ -468,6 +523,7 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
 
       this.env.set(data.env ?? null);
       this.activeServer.set(data.server ?? srv ?? 1);
+      this.deliveredQuality.set(data.quality ?? null);
       this.masterUrl.set(data.master);
       if (data.env === 'preview') void this.probeSegmentSource(data.master, token);
     } catch (err) {

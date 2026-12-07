@@ -176,31 +176,64 @@
   }
 </div>
 
-<!-- Player-style switch. Below the video so it can never sit on the browser's own
+<!-- Controls strip. Below the video so it can never sit on the browser's own
      controls. Its space is reserved from the start (invisible until the stream
      resolves) so the page doesn't jump when it appears. -->
-<div class="flex items-center justify-between gap-3 bg-[#111111] px-4 py-2 sm:px-5"
+<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-[#111111] px-4 py-2 sm:px-5"
   [class.invisible]="!masterUrl() || !!errorMsg()">
-  <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-    <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="2" y="4" width="20" height="14" rx="2" />
-      <path d="M8 21h8M12 18v3" />
-    </svg>
-    Player
-  </span>
 
-  <div role="radiogroup" aria-label="Player style" (keydown)="onPlayerUiKeydown($event)"
-    class="relative grid grid-cols-2 rounded-full bg-white/5 p-0.5 ring-1 ring-white/10">
-    <span aria-hidden="true"
-      class="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-indigo-600 shadow-sm shadow-indigo-900/50 transition-transform duration-200 ease-out motion-reduce:transition-none"
-      [class.translate-x-full]="playerUi() === 'native'"></span>
-    <button type="button" role="radio" (click)="setPlayerUi('custom')"
-      [attr.aria-checked]="playerUi() === 'custom'" [attr.tabindex]="playerUi() === 'custom' ? 0 : -1"
-      class="relative z-10 min-h-[30px] rounded-full px-4 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
-      [class]="playerUi() === 'custom' ? 'text-white' : 'text-gray-400 hover:text-white'">Fiesta</button>
-    <button type="button" role="radio" (click)="setPlayerUi('native')"
-      [attr.aria-checked]="playerUi() === 'native'" [attr.tabindex]="playerUi() === 'native' ? 0 : -1"
-      class="relative z-10 min-h-[30px] rounded-full px-4 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
-      [class]="playerUi() === 'native' ? 'text-white' : 'text-gray-400 hover:text-white'">Native</button>
+  <!-- Quality: HD (relay default, up to 1080p) / 4K (2160p where the source has
+       it, best lower rendition otherwise). -->
+  <div class="flex items-center gap-2">
+    <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+      <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+        <path d="M7 15V9M10.5 9v6M7 12h3.5M14 9v6h3M14 12h2.5" />
+      </svg>
+      Quality
+    </span>
+    <div role="radiogroup" aria-label="Max quality" (keydown)="onMaxQualityKeydown($event)"
+      class="relative grid grid-cols-2 rounded-full bg-white/5 p-0.5 ring-1 ring-white/10">
+      <span aria-hidden="true"
+        class="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-indigo-600 shadow-sm shadow-indigo-900/50 transition-transform duration-200 ease-out motion-reduce:transition-none"
+        [class.translate-x-full]="maxQuality() === '4k'"></span>
+      <button type="button" role="radio" (click)="setMaxQuality('auto')"
+        [attr.aria-checked]="maxQuality() === 'auto'" [attr.tabindex]="maxQuality() === 'auto' ? 0 : -1"
+        class="relative z-10 min-h-[30px] rounded-full px-4 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+        [class]="maxQuality() === 'auto' ? 'text-white' : 'text-gray-400 hover:text-white'">HD</button>
+      <button type="button" role="radio" (click)="setMaxQuality('4k')"
+        [attr.aria-checked]="maxQuality() === '4k'" [attr.tabindex]="maxQuality() === '4k' ? 0 : -1"
+        class="relative z-10 min-h-[30px] rounded-full px-4 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+        [class]="maxQuality() === '4k' ? 'text-white' : 'text-gray-400 hover:text-white'">4K</button>
+    </div>
+    @if (maxQuality() === '4k' && deliveredQuality() && deliveredQuality() !== '2160p') {
+      <span class="text-[10px] font-medium text-amber-400/90" title="No 4K source for this title — playing the best available.">no 4K · {{ deliveredQuality() }}</span>
+    }
+  </div>
+
+  <!-- Player style: Fiesta skin / native controls. -->
+  <div class="flex items-center gap-2">
+    <span class="hidden items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500 sm:flex">
+      <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="14" rx="2" />
+        <path d="M8 21h8M12 18v3" />
+      </svg>
+      Player
+    </span>
+
+    <div role="radiogroup" aria-label="Player style" (keydown)="onPlayerUiKeydown($event)"
+      class="relative grid grid-cols-2 rounded-full bg-white/5 p-0.5 ring-1 ring-white/10">
+      <span aria-hidden="true"
+        class="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-indigo-600 shadow-sm shadow-indigo-900/50 transition-transform duration-200 ease-out motion-reduce:transition-none"
+        [class.translate-x-full]="playerUi() === 'native'"></span>
+      <button type="button" role="radio" (click)="setPlayerUi('custom')"
+        [attr.aria-checked]="playerUi() === 'custom'" [attr.tabindex]="playerUi() === 'custom' ? 0 : -1"
+        class="relative z-10 min-h-[30px] rounded-full px-4 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+        [class]="playerUi() === 'custom' ? 'text-white' : 'text-gray-400 hover:text-white'">Fiesta</button>
+      <button type="button" role="radio" (click)="setPlayerUi('native')"
+        [attr.aria-checked]="playerUi() === 'native'" [attr.tabindex]="playerUi() === 'native' ? 0 : -1"
+        class="relative z-10 min-h-[30px] rounded-full px-4 text-xs font-semibold transition-colors duration-200 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-400"
+        [class]="playerUi() === 'native' ? 'text-white' : 'text-gray-400 hover:text-white'">Native</button>
+    </div>
   </div>
 </div>
