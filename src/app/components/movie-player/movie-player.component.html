@@ -178,9 +178,10 @@
 
 <!-- Player-style switch. Below the video so it can never sit on the browser's own
      controls. Its space is reserved from the start (invisible until the stream
-     resolves) so the page doesn't jump when it appears. The 4K quality toggle is
-     NOT here — it lives in the Fiesta skin's Settings (gear) menu, next to Speed
-     and Captions, where viewers look for quality (see installQualityItem). -->
+     resolves) so the page doesn't jump when it appears. There is no quality
+     control here: quality is automatic (hls.js ABR climbs to 4K and drops on a
+     weak link); the Fiesta skin's gear menu has the native Quality list
+     (Auto + resolutions) for an optional manual override. -->
 <div class="flex items-center justify-between gap-3 bg-[#111111] px-4 py-2 sm:px-5"
   [class.invisible]="!masterUrl() || !!errorMsg()">
   <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-500">

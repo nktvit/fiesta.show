@@ -14,7 +14,7 @@
 // play. `srv` (1=vidsrc, 2=vsembed) forces a front; omit it to let the relay pick
 // the first that resolves. The relay echoes back which front it used as `server`.
 //
-//   GET /api/stream?type=movie&id=tt123[&s=&e=][&srv=1|2][&q=2160p]  ->  { master, upstream, server, quality, env }
+//   GET /api/stream?type=movie&id=tt123[&s=&e=][&srv=1|2]  ->  { master, upstream, server, env }
 
 const RELAY_URL = (process.env.STREAM_RELAY_URL || '').replace(/\/$/, '');
 const RELAY_SECRET = process.env.STREAM_RELAY_SECRET || '';
@@ -45,11 +45,6 @@ module.exports = async function handler(req, res) {
   if (req.query.srv === '1' || req.query.srv === '2') {
     params.set('srv', req.query.srv);
   }
-  // Optional max-quality hint (the site's 4K switch). The relay honors it on the
-  // single-rendition backup sources (vidy.st) and ignores it for adaptive vidsrc.
-  if (/^(2160|1080|720|480)p$/.test(req.query.q || '')) {
-    params.set('q', req.query.q);
-  }
 
   try {
     const r = await fetch(RELAY_URL + '/resolve?' + params.toString(), {
@@ -62,7 +57,6 @@ module.exports = async function handler(req, res) {
       master: data.master,
       upstream: data.upstream,
       server: data.server ?? null,
-      quality: data.quality ?? null,
       env: process.env.DEPLOY_ENV || process.env.VERCEL_ENV || 'development',
     });
   } catch (e) {

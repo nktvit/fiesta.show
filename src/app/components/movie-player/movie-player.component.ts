@@ -54,14 +54,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   // Paused when the viewer switched UI: the re-attached stream must not start playing.
   private holdPaused = false;
 
-  // Server-requested max quality. 'auto' lets the relay pick its default (up to
-  // 1080p); '4k' asks for 2160p where the source has it, falling back to the best
-  // lower rendition otherwise. Only the single-rendition backup sources (e.g.
-  // vidy.st) honor this; adaptive vidsrc ignores it and hls.js drives its own
-  // quality menu. The viewer's pick persists.
-  readonly maxQuality = signal<'auto' | '4k'>(MoviePlayerComponent.readMaxQuality());
-  private static readonly MAX_QUALITY_KEY = 'fiesta:max-quality';
-
   readonly loading = signal(false);
   readonly errorMsg = signal<string | null>(null);
   readonly masterUrl = signal<string | null>(null);
@@ -138,8 +130,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   private subsyncHls: { hls: Hls; appendEvent: string; video: HTMLVideoElement } | null = null;
   private subsyncItem: HTMLElement | null = null;
   private subsync: SubtitleSync | null = null;
-  // The "4K" checkbox injected into the Fiesta skin's Settings menu.
-  private qualityItem: HTMLElement | null = null;
   // ?hls=js / ?hls=native force an engine, for comparing the two.
   private readonly hlsEngine =
     typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hls') : null;
@@ -351,49 +341,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
     tryInstall();
   }
 
-  // "4K" checkbox in the skin's Settings menu — injected exactly like the
-  // Subtitle-sync item above. Checked = ask the relay for 2160p; unchecked = the
-  // HD default (up to 1080p). Honored by the single-rendition backup source
-  // (vidy.st, real 4K where the title has it); adaptive vidsrc ignores it and
-  // feeds its own resolutions into the skin's native Quality menu. A small "New"
-  // badge announces the feature (the music-launch style). Native-UI players have
-  // no skin menu, so this control is Fiesta-skin only.
-  private installQualityItem(video: HTMLVideoElement) {
-    const deadline = performance.now() + 15_000;
-    const tryInstall = () => {
-      if (this.subsyncHls?.video !== video) return; // detached meanwhile
-      const root = video.closest('video-skin')?.shadowRoot;
-      const content = root?.querySelector('media-menu > media-menu-content');
-      if (!content || !customElements.get('media-menu-checkbox-item')) {
-        if (performance.now() < deadline) requestAnimationFrame(tryInstall);
-        return;
-      }
-      if (content.querySelector('.fiesta-quality-item')) return;
-      const on = this.maxQuality() === '4k';
-      const item = document.createElement('media-menu-checkbox-item');
-      item.className = 'media-menu-item media-menu-radio-item fiesta-quality-item';
-      item.innerHTML =
-        // a monitor-with-"HD/4K"-bars glyph, sized by the skin's icon class
-        '<svg class="media-menu-trigger-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
-        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 15V9M10.5 9v6M7 12h3.5M14 9v6h3M14 12h2.5"/></svg>' +
-        '<span>4K<span class="fiesta-quality-new" style="margin-left:6px;padding:1px 5px;border-radius:9999px;' +
-        'background:#ef4444;color:#fff;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;' +
-        'vertical-align:middle;line-height:1;">New</span></span>' +
-        '<media-menu-item-indicator class="media-menu-item-indicator">' +
-        '<media-icon name="check" class="media-menu-radio-item-icon"></media-icon>' +
-        '</media-menu-item-indicator>';
-      item.toggleAttribute('checked', on);
-      item.querySelector('media-menu-item-indicator')?.toggleAttribute('checked', on);
-      item.addEventListener('checked-change', (e) =>
-        this.setMaxQuality((e as CustomEvent<{ checked: boolean }>).detail.checked ? '4k' : 'auto'),
-      );
-      content.appendChild(item);
-      this.qualityItem = item;
-    };
-    tryInstall();
-  }
-
   private static readPlayerUi(): 'custom' | 'native' {
     try {
       return window.localStorage.getItem(MoviePlayerComponent.PLAYER_UI_KEY) === 'native' ? 'native' : 'custom';
@@ -405,37 +352,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   /** The Fiesta/Native switch under the video (a two-option radio group). */
   setPlayerUi(mode: 'custom' | 'native') {
     if (mode !== this.playerUi()) this.togglePlayerUi();
-  }
-
-  private static readMaxQuality(): 'auto' | '4k' {
-    try {
-      return window.localStorage.getItem(MoviePlayerComponent.MAX_QUALITY_KEY) === '4k' ? '4k' : 'auto';
-    } catch {
-      return 'auto';
-    }
-  }
-
-  /**
-   * The "4K" toggle (the checkbox in the Fiesta skin's Settings menu). Re-resolves
-   * the stream at the new quality, keeping the current frame and position (same
-   * mid-watch reload path as a server escalation).
-   */
-  setMaxQuality(mode: 'auto' | '4k') {
-    if (mode === this.maxQuality()) return;
-    const video = this.videoEl()?.nativeElement;
-    if (video && Number.isFinite(video.currentTime) && video.currentTime > 0) {
-      this.pendingResumeTime = video.currentTime;
-      this.saveProgress(video);
-      this.holdPaused = video.paused;
-    }
-    this.maxQuality.set(mode);
-    this.qualityItem?.toggleAttribute('checked', mode === '4k');
-    this.qualityItem?.querySelector('media-menu-item-indicator')?.toggleAttribute('checked', mode === '4k');
-    try {
-      window.localStorage.setItem(MoviePlayerComponent.MAX_QUALITY_KEY, mode);
-    } catch {}
-    this.attachedUrl = null; // force a re-attach even if the master URL repeats
-    void this.loadStream(undefined, this.started());
   }
 
   onPlayerUiKeydown(event: KeyboardEvent) {
@@ -543,9 +459,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
         params.set('e', String(e));
       }
       if (srv) params.set('srv', String(srv));
-      // Ask the relay for 2160p; it serves it where the source has it and falls
-      // back to the best lower rendition otherwise (reported back as `quality`).
-      if (this.maxQuality() === '4k') params.set('q', '2160p');
 
       const res = await fetch(`/api/stream?${params.toString()}`);
       const data = await res.json().catch(() => ({}));
@@ -720,10 +633,7 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
 
       this.subsyncHls = { hls, appendEvent: Hls.Events.BUFFER_APPENDING, video };
       this.startSubsync();
-      if (this.playerUi() === 'custom') {
-        this.installSubsyncItem(video);
-        this.installQualityItem(video);
-      }
+      if (this.playerUi() === 'custom') this.installSubsyncItem(video);
 
       hls.loadSource(master);
       hls.attachMedia(video);
@@ -1568,8 +1478,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
     this.subsyncHls = null;
     this.subsyncItem?.remove();
     this.subsyncItem = null;
-    this.qualityItem?.remove();
-    this.qualityItem = null;
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;
