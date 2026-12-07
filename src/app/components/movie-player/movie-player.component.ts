@@ -61,10 +61,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   // quality menu. The viewer's pick persists.
   readonly maxQuality = signal<'auto' | '4k'>(MoviePlayerComponent.readMaxQuality());
   private static readonly MAX_QUALITY_KEY = 'fiesta:max-quality';
-  // What the relay reported it actually delivered for the current load (e.g.
-  // '2160p', '1080p'), so the switch can show the true quality when a title has
-  // no 4K and we fell back. null when the relay didn't report one.
-  readonly deliveredQuality = signal<string | null>(null);
 
   readonly loading = signal(false);
   readonly errorMsg = signal<string | null>(null);
@@ -142,6 +138,8 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   private subsyncHls: { hls: Hls; appendEvent: string; video: HTMLVideoElement } | null = null;
   private subsyncItem: HTMLElement | null = null;
   private subsync: SubtitleSync | null = null;
+  // The "4K" checkbox injected into the Fiesta skin's Settings menu.
+  private qualityItem: HTMLElement | null = null;
   // ?hls=js / ?hls=native force an engine, for comparing the two.
   private readonly hlsEngine =
     typeof location !== 'undefined' ? new URLSearchParams(location.search).get('hls') : null;
@@ -353,6 +351,49 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
     tryInstall();
   }
 
+  // "4K" checkbox in the skin's Settings menu — injected exactly like the
+  // Subtitle-sync item above. Checked = ask the relay for 2160p; unchecked = the
+  // HD default (up to 1080p). Honored by the single-rendition backup source
+  // (vidy.st, real 4K where the title has it); adaptive vidsrc ignores it and
+  // feeds its own resolutions into the skin's native Quality menu. A small "New"
+  // badge announces the feature (the music-launch style). Native-UI players have
+  // no skin menu, so this control is Fiesta-skin only.
+  private installQualityItem(video: HTMLVideoElement) {
+    const deadline = performance.now() + 15_000;
+    const tryInstall = () => {
+      if (this.subsyncHls?.video !== video) return; // detached meanwhile
+      const root = video.closest('video-skin')?.shadowRoot;
+      const content = root?.querySelector('media-menu > media-menu-content');
+      if (!content || !customElements.get('media-menu-checkbox-item')) {
+        if (performance.now() < deadline) requestAnimationFrame(tryInstall);
+        return;
+      }
+      if (content.querySelector('.fiesta-quality-item')) return;
+      const on = this.maxQuality() === '4k';
+      const item = document.createElement('media-menu-checkbox-item');
+      item.className = 'media-menu-item media-menu-radio-item fiesta-quality-item';
+      item.innerHTML =
+        // a monitor-with-"HD/4K"-bars glyph, sized by the skin's icon class
+        '<svg class="media-menu-trigger-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 15V9M10.5 9v6M7 12h3.5M14 9v6h3M14 12h2.5"/></svg>' +
+        '<span>4K<span class="fiesta-quality-new" style="margin-left:6px;padding:1px 5px;border-radius:9999px;' +
+        'background:#ef4444;color:#fff;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;' +
+        'vertical-align:middle;line-height:1;">New</span></span>' +
+        '<media-menu-item-indicator class="media-menu-item-indicator">' +
+        '<media-icon name="check" class="media-menu-radio-item-icon"></media-icon>' +
+        '</media-menu-item-indicator>';
+      item.toggleAttribute('checked', on);
+      item.querySelector('media-menu-item-indicator')?.toggleAttribute('checked', on);
+      item.addEventListener('checked-change', (e) =>
+        this.setMaxQuality((e as CustomEvent<{ checked: boolean }>).detail.checked ? '4k' : 'auto'),
+      );
+      content.appendChild(item);
+      this.qualityItem = item;
+    };
+    tryInstall();
+  }
+
   private static readPlayerUi(): 'custom' | 'native' {
     try {
       return window.localStorage.getItem(MoviePlayerComponent.PLAYER_UI_KEY) === 'native' ? 'native' : 'custom';
@@ -375,9 +416,9 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
   }
 
   /**
-   * The HD/4K switch under the video. Re-resolves the stream at the new quality,
-   * keeping the current frame and position (same mid-watch reload path as a
-   * server escalation).
+   * The "4K" toggle (the checkbox in the Fiesta skin's Settings menu). Re-resolves
+   * the stream at the new quality, keeping the current frame and position (same
+   * mid-watch reload path as a server escalation).
    */
   setMaxQuality(mode: 'auto' | '4k') {
     if (mode === this.maxQuality()) return;
@@ -388,22 +429,13 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
       this.holdPaused = video.paused;
     }
     this.maxQuality.set(mode);
+    this.qualityItem?.toggleAttribute('checked', mode === '4k');
+    this.qualityItem?.querySelector('media-menu-item-indicator')?.toggleAttribute('checked', mode === '4k');
     try {
       window.localStorage.setItem(MoviePlayerComponent.MAX_QUALITY_KEY, mode);
     } catch {}
     this.attachedUrl = null; // force a re-attach even if the master URL repeats
     void this.loadStream(undefined, this.started());
-  }
-
-  onMaxQualityKeydown(event: KeyboardEvent) {
-    const order: ('auto' | '4k')[] = ['auto', '4k'];
-    let next: number;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = 0;
-    else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = 1;
-    else return;
-    event.preventDefault();
-    this.setMaxQuality(order[next]);
-    (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus();
   }
 
   onPlayerUiKeydown(event: KeyboardEvent) {
@@ -523,7 +555,6 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
 
       this.env.set(data.env ?? null);
       this.activeServer.set(data.server ?? srv ?? 1);
-      this.deliveredQuality.set(data.quality ?? null);
       this.masterUrl.set(data.master);
       if (data.env === 'preview') void this.probeSegmentSource(data.master, token);
     } catch (err) {
@@ -689,7 +720,10 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
 
       this.subsyncHls = { hls, appendEvent: Hls.Events.BUFFER_APPENDING, video };
       this.startSubsync();
-      if (this.playerUi() === 'custom') this.installSubsyncItem(video);
+      if (this.playerUi() === 'custom') {
+        this.installSubsyncItem(video);
+        this.installQualityItem(video);
+      }
 
       hls.loadSource(master);
       hls.attachMedia(video);
@@ -1534,6 +1568,8 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
     this.subsyncHls = null;
     this.subsyncItem?.remove();
     this.subsyncItem = null;
+    this.qualityItem?.remove();
+    this.qualityItem = null;
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;
