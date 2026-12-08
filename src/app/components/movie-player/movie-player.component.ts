@@ -365,6 +365,31 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
     tryInstall();
   }
 
+  // Make the buffered-ahead ("loaded") portion of the seek bar visible. The skin
+  // does draw it (.media-slider-buffer, width driven by --media-slider-buffer
+  // from the video's native buffered range), but fills it at currentColor 20% —
+  // nearly invisible against the track. Inject a style into the skin's shadow
+  // root to show it as a clear grey, sitting between the track and the accent
+  // fill, so you can see how far ahead the stream has loaded. Idempotent.
+  private tuneSkinStyles(video: HTMLVideoElement) {
+    const deadline = performance.now() + 15_000;
+    const tryInject = () => {
+      if (this.subsyncHls?.video !== video) return; // detached meanwhile
+      const root = video.closest('video-skin')?.shadowRoot;
+      if (!root) {
+        if (performance.now() < deadline) requestAnimationFrame(tryInject);
+        return;
+      }
+      if (root.getElementById('fiesta-skin-tweaks')) return;
+      const style = document.createElement('style');
+      style.id = 'fiesta-skin-tweaks';
+      style.textContent =
+        '.media-slider-buffer::before{background-color:rgba(255,255,255,.4)!important;}';
+      root.appendChild(style);
+    };
+    tryInject();
+  }
+
   private static readPlayerUi(): 'custom' | 'native' {
     try {
       return window.localStorage.getItem(MoviePlayerComponent.PLAYER_UI_KEY) === 'native' ? 'native' : 'custom';
@@ -657,7 +682,10 @@ export class MoviePlayerComponent implements OnChanges, OnDestroy {
 
       this.subsyncHls = { hls, appendEvent: Hls.Events.BUFFER_APPENDING, video };
       this.startSubsync();
-      if (this.playerUi() === 'custom') this.installSubsyncItem(video);
+      if (this.playerUi() === 'custom') {
+        this.installSubsyncItem(video);
+        this.tuneSkinStyles(video);
+      }
 
       hls.loadSource(master);
       hls.attachMedia(video);
