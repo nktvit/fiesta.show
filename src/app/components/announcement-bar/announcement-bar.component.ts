@@ -27,7 +27,7 @@ const DISMISS_KEY = 'fiesta:announcement:4k';
         >
         <p class="truncate text-xs font-medium sm:text-sm">
           <span class="font-semibold">Now in Ultra HD</span
-          ><span class="hidden sm:inline"> — top titles stream in up to 4K, auto-tuned to your connection.</span
+          ><span class="hidden sm:inline"> — top titles stream in up to 4K.</span
           ><span class="sm:hidden"> — movies now in 4K.</span>
         </p>
         <button

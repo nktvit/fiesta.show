@@ -1,0 +1,43 @@
+name: Deploy to Cloudflare Workers
+
+# Auto-deploy on every push to main (and manually from the Actions tab).
+# Requires one repo secret: CLOUDFLARE_API_TOKEN — a Cloudflare API token with
+# the "Edit Cloudflare Workers" permissions for account 14884bc18e4d20f21979a2c88813aade.
+# The worker's own secrets/vars already live in Cloudflare and are preserved by
+# a deploy, so nothing else is needed here.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # Runs with the default NODE_ENV, so devDependencies (@angular/cli, and
+      # tv's webpack/webpack-cli) install — unlike Workers Builds, which set
+      # NODE_ENV=production and omitted them.
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 14884bc18e4d20f21979a2c88813aade
+          command: deploy --env=""
